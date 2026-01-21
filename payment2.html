@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payment 2 – Cross-network Fee</title>
+<link rel="stylesheet" href="style.css">
+<style>
+/* Floating live chat button */
+#liveChatBtn {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: #25D366;
+  color: #fff;
+  border-radius: 50%;
+  width: 60px;
+  height: 60px;
+  border: none;
+  cursor: pointer;
+  font-size: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: bounce 1.5s infinite;
+  z-index: 999;
+}
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h2>Cross-network Payment Fee</h2>
+
+  <p style="font-size:20px; font-weight:bold;">
+    NYOTA FUND Amount: <strong>Ksh <span id="fundAmount">---</span></strong>
+  </p>
+
+  <p style="font-size:18px; line-height:1.6; margin-top:15px;">
+    To transfer your NYOTA FUND to your preferred network, please select one of the options below. Each method has a small fee to cover network charges.
+  </p>
+
+  <form id="payment2Form">
+    <label>Your Full Name:</label>
+    <input type="text" id="senderName" placeholder="Enter full name" required>
+
+    <label>Phone Number:</label>
+    <input type="text" id="senderPhone" placeholder="Enter phone number" required>
+
+    <label>Select Payment Method:</label>
+    <select id="paymentMethod" required>
+      <option value="">--Choose method--</option>
+      <option value="mpesa">Safaricom M-Pesa (Ksh 400)</option>
+      <option value="airtel">Airtel Money (Ksh 380)</option>
+      <option value="bank">Bank Account (Ksh 460)</option>
+    </select>
+
+    <p style="font-weight:bold; margin-top:10px;">
+      Fee: Ksh <span id="methodFee">---</span>
+    </p>
+
+    <button type="submit" style="margin-top:15px;">Pay Now</button>
+  </form>
+
+  <p style="font-size:16px; margin-top:15px;">
+    Please make sure your name and phone number are correct. After clicking <strong>Pay Now</strong>, your selected fee will be processed and the funds sent directly to your chosen network. 
+    You will then be redirected to the final step. 
+    For any help, use the live chat button at the bottom right.
+  </p>
+</div>
+
+<!-- Floating live chat button -->
+<button id="liveChatBtn" onclick="openChat()">💬</button>
+
+<script src="firebase-config.js"></script>
+<script>
+// Load user fund amount
+const userPhone = localStorage.getItem("userPhone");
+if(!userPhone) window.location.href="register.html";
+
+let selectedFund = JSON.parse(localStorage.getItem("selectedFund")) || { amount: 22000 };
+document.getElementById("fundAmount").innerText = selectedFund.amount;
+
+// Update fee dynamically based on selected method
+const methodFee = { mpesa: 400, airtel: 380, bank: 460 };
+const paymentMethod = document.getElementById("paymentMethod");
+const feeSpan = document.getElementById("methodFee");
+
+paymentMethod.addEventListener("change", () => {
+  const method = paymentMethod.value;
+  feeSpan.innerText = methodFee[method] || "---";
+});
+
+// Form submission
+document.getElementById("payment2Form").addEventListener("submit", function(e){
+  e.preventDefault();
+
+  const senderName = document.getElementById("senderName").value.trim();
+  const senderPhone = document.getElementById("senderPhone").value.trim();
+  const method = paymentMethod.value;
+  const fee = methodFee[method];
+
+  if(!senderName || !senderPhone || !method){
+    alert("Fill all fields correctly.");
+    return;
+  }
+
+  // Record payment and mark as ready for next step
+  db.collection("users").doc(userPhone).update({
+    secondPayment: {
+      method,
+      fee,
+      senderName,
+      senderPhone,
+      confirmedAt: new Date()
+    },
+    thirdPayment: { required: true, status: "pending" }
+  }).then(()=>{
+    alert("Payment recorded! Proceeding to the next step...");
+    window.location.href = "payment3.html";
+  }).catch(err=>{
+    alert("Error recording payment. Try again.");
+    console.error(err);
+  });
+});
+
+// Live chat
+function openChat(){
+  window.open("chat.html", "_blank", "width=400,height=600");
+}
+</script>
+</body>
+</html>

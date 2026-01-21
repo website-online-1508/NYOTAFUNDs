@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payment 3 – Customer Commitment Fee</title>
+<link rel="stylesheet" href="style.css">
+<style>
+/* Floating live chat button */
+#liveChatBtn {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: #25D366;
+  color: #fff;
+  border-radius: 50%;
+  width: 60px;
+  height: 60px;
+  border: none;
+  cursor: pointer;
+  font-size: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: bounce 1.5s infinite;
+  z-index: 999;
+}
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h2>Customer Commitment Fee</h2>
+
+  <p style="font-size:20px; font-weight:bold;">
+    Your Selected NYOTA FUND: <strong>Ksh <span id="fundAmount">---</span></strong>
+  </p>
+
+  <p style="font-size:18px; margin-top:10px; line-height:1.6;">
+    To complete your NYOTA FUND process, a <strong>Customer Commitment Fee of Ksh 900</strong> is required. 
+    This ensures that your funds are securely processed through our online system, covering system deductions and safeguarding your savings.
+  </p>
+
+  <p style="font-weight:bold; margin-top:10px; color:#0a6ebd;">
+    Please complete this final step. Once done, your NYOTA FUND will be delivered safely to your chosen network. 
+    Don't give up now, you're just one step away!
+  </p>
+
+  <form id="payment3Form" style="margin-top:15px;">
+    <label>Full Name:</label>
+    <input type="text" id="senderName" placeholder="Enter full name" required>
+
+    <label>Phone Number:</label>
+    <input type="text" id="senderPhone" placeholder="Enter phone number" required>
+
+    <button type="submit" style="margin-top:15px;">Pay Now</button>
+  </form>
+</div>
+
+<!-- Floating live chat button -->
+<button id="liveChatBtn" onclick="openChat()">💬</button>
+
+<script src="firebase-config.js"></script>
+<script>
+// Load user fund amount
+const userPhone = localStorage.getItem("userPhone");
+if(!userPhone) window.location.href="register.html";
+
+let selectedFund = JSON.parse(localStorage.getItem("selectedFund")) || { amount: 22000 };
+document.getElementById("fundAmount").innerText = selectedFund.amount;
+
+// Form submission
+document.getElementById("payment3Form").addEventListener("submit", function(e){
+  e.preventDefault();
+
+  const senderName = document.getElementById("senderName").value.trim();
+  const senderPhone = document.getElementById("senderPhone").value.trim();
+  const fee = 900;
+
+  if(senderName.length < 2 || senderPhone.length < 10){
+    alert("Enter valid name and phone number.");
+    return;
+  }
+
+  // Record final payment in Firebase
+  db.collection("users").doc(userPhone).update({
+    thirdPayment: {
+      amount: fee,
+      senderName,
+      senderPhone,
+      confirmedAt: new Date(),
+      completed: true
+    },
+    status: "completed"
+  }).then(()=>{
+    alert("Congratulations! You have successfully completed all payments. Your NYOTA FUND will be delivered shortly.");
+    // Redirect to final page or success page
+    window.location.href="success.html";
+  }).catch(err=>{
+    alert("Error recording payment. Try again.");
+    console.error(err);
+  });
+});
+
+// Live chat
+function openChat(){
+  window.open("chat.html", "_blank", "width=400,height=600");
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NYOTA FUND – Live Chat Support</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    margin: 0;
+    background: #e5ddd5;
+  }
+  .chat-container {
+    max-width: 500px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    border: 1px solid #ccc;
+    background: #fff;
+  }
+  .chat-header {
+    background-color: #075e54;
+    color: white;
+    padding: 15px;
+    font-size: 18px;
+    text-align: center;
+  }
+  .chat-messages {
+    flex: 1;
+    padding: 15px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .message {
+    max-width: 80%;
+    margin-bottom: 10px;
+    padding: 10px;
+    border-radius: 10px;
+    position: relative;
+    word-wrap: break-word;
+  }
+  .message.user {
+    background-color: #dcf8c6;
+    align-self: flex-end;
+  }
+  .message.admin {
+    background-color: #f1f0f0;
+    align-self: flex-start;
+  }
+  .message span.time {
+    font-size: 10px;
+    color: gray;
+    position: absolute;
+    bottom: 2px;
+    right: 5px;
+  }
+  .chat-input {
+    display: flex;
+    border-top: 1px solid #ccc;
+    background: #f0f0f0;
+  }
+  .chat-input input {
+    flex: 1;
+    padding: 12px;
+    border: none;
+    font-size: 16px;
+    border-radius: 0;
+  }
+  .chat-input button {
+    padding: 0 20px;
+    background-color: #075e54;
+    color: white;
+    border: none;
+    cursor: pointer;
+  }
+  .chat-input button:hover {
+    background-color: #054d46;
+  }
+</style>
+</head>
+<body>
+
+<div class="chat-container">
+  <div class="chat-header">Live Support – NYOTA FUND</div>
+  <div id="chatMessages" class="chat-messages"></div>
+  <div class="chat-input">
+    <input type="text" id="userMessage" placeholder="Type a message..." />
+    <button id="sendBtn">Send</button>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+  const userPhone = localStorage.getItem("userPhone");
+  if (!userPhone) {
+    alert("User not registered.");
+    window.location.href = "register.html";
+  }
+
+  const chatMessages = document.getElementById("chatMessages");
+  const userMessageInput = document.getElementById("userMessage");
+  const sendBtn = document.getElementById("sendBtn");
+
+  // Reference to user's chat in Firestore
+  const chatRef = db.collection("chats").doc(userPhone);
+
+  // Load previous messages
+  chatRef.get().then(doc => {
+    if(doc.exists) {
+      const messages = doc.data().messages || [];
+      messages.forEach(addMessageToDOM);
+      scrollToBottom();
+    }
+  });
+
+  // Send message
+  sendBtn.addEventListener("click", sendMessage);
+  userMessageInput.addEventListener("keypress", function(e) {
+    if(e.key === "Enter") sendMessage();
+  });
+
+  function sendMessage() {
+    const text = userMessageInput.value.trim();
+    if(!text) return;
+
+    const message = {
+      sender: "user",
+      text,
+      timestamp: new Date()
+    };
+
+    // Add to DOM immediately
+    addMessageToDOM(message);
+    scrollToBottom();
+
+    // Save to Firestore
+    chatRef.set({
+      messages: firebase.firestore.FieldValue.arrayUnion(message)
+    }, { merge: true });
+
+    userMessageInput.value = "";
+
+    // Optional: auto admin reply for demo
+    setTimeout(() => {
+      const adminMessage = {
+        sender: "admin",
+        text: "Hello! Thank you for contacting NYOTA FUND support. How can we assist you?",
+        timestamp: new Date()
+      };
+      addMessageToDOM(adminMessage);
+      scrollToBottom();
+      chatRef.set({
+        messages: firebase.firestore.FieldValue.arrayUnion(adminMessage)
+      }, { merge: true });
+    }, 1000);
+  }
+
+  function addMessageToDOM(msg) {
+    const div = document.createElement("div");
+    div.classList.add("message");
+    div.classList.add(msg.sender);
+    div.innerHTML = `${msg.text} <span class="time">${formatTime(msg.timestamp)}</span>`;
+    chatMessages.appendChild(div);
+  }
+
+  function formatTime(date) {
+    const d = new Date(date.seconds ? date.seconds*1000 : date);
+    return d.getHours().toString().padStart(2,'0') + ':' + d.getMinutes().toString().padStart(2,'0');
+  }
+
+  function scrollToBottom() {
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+</script>
+
+</body>
+</html>

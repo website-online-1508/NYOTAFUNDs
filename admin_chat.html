@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Chat – NYOTA FUND</title>
+<link rel="stylesheet" href="style.css">
+
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f0f2f5;
+  margin: 0;
+  padding: 0;
+}
+
+.container {
+  max-width: 1200px;
+  margin: 20px auto;
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+  display: flex;
+  overflow: hidden;
+}
+
+.user-list {
+  width: 300px;
+  border-right: 1px solid #ddd;
+  background: #f9f9f9;
+  overflow-y: auto;
+}
+
+.user-item {
+  padding: 15px;
+  border-bottom: 1px solid #ddd;
+  cursor: pointer;
+}
+
+.user-item:hover {
+  background: #e0f7fa;
+}
+
+.user-item.active {
+  background: #b2ebf2;
+}
+
+.chat-window {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-header {
+  background: #075e54;
+  color: white;
+  padding: 15px;
+  font-size: 16px;
+  text-align: center;
+}
+
+.chat-messages {
+  flex: 1;
+  padding: 15px;
+  overflow-y: auto;
+  background: #f0f0f0;
+}
+
+.message {
+  padding: 8px 12px;
+  border-radius: 12px;
+  margin-bottom: 8px;
+  max-width: 70%;
+  word-wrap: break-word;
+  position: relative;
+}
+
+.message.admin {
+  background: #d1f0ff;
+  align-self: flex-end;
+}
+
+.message.user {
+  background: #fff;
+  align-self: flex-start;
+}
+
+.message span.time {
+  font-size: 10px;
+  color: gray;
+  position: absolute;
+  bottom: 2px;
+  right: 8px;
+}
+
+.chat-input {
+  display: flex;
+  border-top: 1px solid #ccc;
+}
+
+.chat-input input {
+  flex: 1;
+  padding: 10px;
+  border: none;
+  font-size: 14px;
+}
+
+.chat-input button {
+  padding: 0 15px;
+  background-color: #075e54;
+  color: white;
+  border: none;
+  cursor: pointer;
+}
+
+.chat-input button:hover {
+  background-color: #054d46;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="user-list" id="userList">
+    <h3 style="padding:10px; text-align:center;">Users</h3>
+  </div>
+
+  <div class="chat-window">
+    <div class="chat-header" id="chatHeader">Select a user to chat</div>
+    <div class="chat-messages" id="chatMessages"></div>
+    <div class="chat-input">
+      <input type="text" id="adminMessage" placeholder="Type a message...">
+      <button id="sendAdminBtn">Send</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const userListDiv = document.getElementById("userList");
+const chatMessagesDiv = document.getElementById("chatMessages");
+const chatHeader = document.getElementById("chatHeader");
+const adminMessageInput = document.getElementById("adminMessage");
+const sendAdminBtn = document.getElementById("sendAdminBtn");
+
+let selectedUserPhone = null;
+
+// Load all users with chats
+db.collection("chats").onSnapshot(snapshot => {
+  userListDiv.innerHTML = '<h3 style="padding:10px; text-align:center;">Users</h3>';
+  snapshot.forEach(doc => {
+    const userPhone = doc.id;
+    const userDiv = document.createElement("div");
+    userDiv.classList.add("user-item");
+    userDiv.innerText = userPhone;
+    userDiv.addEventListener("click", () => selectUser(userPhone, userDiv));
+    userListDiv.appendChild(userDiv);
+  });
+});
+
+// Select user to chat
+function selectUser(phone, div){
+  selectedUserPhone = phone;
+  chatHeader.innerText = "Chat with " + phone;
+
+  document.querySelectorAll(".user-item").forEach(u=>u.classList.remove("active"));
+  div.classList.add("active");
+
+  loadMessages();
+}
+
+// Load messages for selected user
+function loadMessages(){
+  if(!selectedUserPhone) return;
+
+  db.collection("chats").doc(selectedUserPhone).onSnapshot(doc=>{
+    chatMessagesDiv.innerHTML = "";
+    if(doc.exists){
+      const messages = doc.data().messages || [];
+
+      // Check if first time, send welcome message
+      if(!messages.find(m=>m.sender==="admin" && m.text.includes("Welcome"))){
+        sendAdminWelcome();
+      }
+
+      messages.forEach(msg=>{
+        const div = document.createElement("div");
+        div.classList.add("message", msg.sender);
+        const time = new Date(msg.timestamp.seconds ? msg.timestamp.seconds*1000 : msg.timestamp).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+        div.innerHTML = `${msg.text} <span class="time">${time}</span>`;
+        chatMessagesDiv.appendChild(div);
+      });
+
+      chatMessagesDiv.scrollTop = chatMessagesDiv.scrollHeight;
+    }
+  });
+}
+
+// Send welcome message
+function sendAdminWelcome(){
+  const welcomeMsg = {
+    sender: "admin",
+    text: "Welcome! How can I assist you today?",
+    timestamp: new Date()
+  };
+  db.collection("chats").doc(selectedUserPhone).set({
+    messages: firebase.firestore.FieldValue.arrayUnion(welcomeMsg)
+  }, {merge:true});
+}
+
+// Send admin message
+sendAdminBtn.addEventListener("click", sendAdminMessage);
+adminMessageInput.addEventListener("keypress", e=>{
+  if(e.key==="Enter") sendAdminMessage();
+});
+
+function sendAdminMessage(){
+  const text = adminMessageInput.value.trim();
+  if(!text || !selectedUserPhone) return;
+
+  const msg = {
+    sender: "admin",
+    text,
+    timestamp: new Date()
+  };
+
+  db.collection("chats").doc(selectedUserPhone).set({
+    messages: firebase.firestore.FieldValue.arrayUnion(msg)
+  }, {merge:true});
+
+  adminMessageInput.value = "";
+}
+</script>
+</body>
+</html>

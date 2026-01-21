@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NYOTA FUND Admin Dashboard</title>
+<link rel="stylesheet" href="style.css">
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+
+<style>
+  body { background:#006400; color:#fff; font-family: Arial, sans-serif; }
+  .container { max-width: 1000px; margin: 20px auto; padding: 20px; background: rgba(255,255,255,0.95); color:#000; border-radius: 10px; }
+  h2 { margin-bottom: 15px; }
+  input, button, select { padding:10px; margin:5px 0; font-size:16px; border-radius:6px; width:100%; }
+  button { cursor:pointer; background:#0a6ebd; color:#fff; border:none; }
+  button:hover { background:#084a87; }
+  #chatBox { height:400px; overflow-y:auto; background:#f5f5f5; padding:10px; border-radius:6px; margin-bottom:10px; }
+  .message { margin-bottom:10px; padding:5px; border-radius:5px; }
+  .message.user { background:#d1ffd6; text-align:right; }
+  .message.admin { background:#e6f0ff; text-align:left; }
+  .time { font-size:12px; color:gray; display:block; margin-top:3px; }
+  .tick { color:blue; margin-left:5px; }
+  #paymentConfirmations { margin-top:20px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { padding:8px; border:1px solid #ccc; text-align:left; }
+  th { background:#0a6ebd; color:#fff; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h2>Admin Login</h2>
+  <input type="password" id="adminPassword" placeholder="Enter Admin Password">
+  <button id="loginBtn">Login</button>
+
+  <div id="dashboard" style="display:none;">
+    <h2>Welcome, Admin!</h2>
+
+    <!-- Payment confirmations -->
+    <div id="paymentConfirmations">
+      <h3>Payment Confirmations</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>User Phone</th>
+            <th>First Payment</th>
+            <th>Second Payment</th>
+            <th>Third Payment</th>
+          </tr>
+        </thead>
+        <tbody id="paymentTable"></tbody>
+      </table>
+    </div>
+
+    <!-- Chat Panel -->
+    <div>
+      <h3>Live Chat</h3>
+      <select id="selectUser">
+        <option value="">Select User Phone</option>
+      </select>
+      <div id="chatBox"></div>
+      <div id="typingIndicator" style="display:none;color:gray;">User is typing...</div>
+      <input type="text" id="chatInput" placeholder="Type a message...">
+      <button id="sendBtn">Send</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const ADMIN_PASSWORD = "NYOTA@ADMIN2026";
+
+const loginBtn = document.getElementById("loginBtn");
+const adminPassword = document.getElementById("adminPassword");
+const dashboard = document.getElementById("dashboard");
+
+loginBtn.addEventListener("click", ()=>{
+  if(adminPassword.value === ADMIN_PASSWORD){
+    dashboard.style.display = "block";
+    adminPassword.parentElement.style.display = "none";
+    loadPayments();
+    loadUsers();
+  } else {
+    alert("Incorrect password!");
+  }
+});
+
+/* ================= PAYMENT CONFIRMATIONS ================= */
+const paymentTable = document.getElementById("paymentTable");
+
+function loadPayments(){
+  db.collection("users").get().then(snapshot=>{
+    paymentTable.innerHTML = "";
+    snapshot.forEach(doc=>{
+      const data = doc.data();
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${data.phone || ''}</td>
+        <td>${data.firstPayment ? data.firstPayment.amount+" | "+(data.firstPayment.senderName||'') : ''}</td>
+        <td>${data.secondPayment ? data.secondPayment.amount+" | "+(data.secondPayment.senderName||'') : ''}</td>
+        <td>${data.thirdPayment ? data.thirdPayment.amount+" | "+(data.thirdPayment.senderName||'') : ''}</td>
+      `;
+      paymentTable.appendChild(tr);
+    });
+  });
+}
+
+/* ================= LIVE CHAT ================= */
+const selectUser = document.getElementById("selectUser");
+const chatBox = document.getElementById("chatBox");
+const chatInput = document.getElementById("chatInput");
+const sendBtn = document.getElementById("sendBtn");
+const typingIndicator = document.getElementById("typingIndicator");
+
+let currentChatRef = null;
+
+// Load all users in dropdown
+function loadUsers(){
+  db.collection("chats").get().then(snapshot=>{
+    snapshot.forEach(doc=>{
+      const option = document.createElement("option");
+      option.value = doc.id;
+      option.text = doc.id;
+      selectUser.appendChild(option);
+    });
+  });
+}
+
+// When admin selects user
+selectUser.addEventListener("change", ()=>{
+  if(currentChatRef) currentChatRef = null;
+  chatBox.innerHTML = '';
+  const userId = selectUser.value;
+  if(!userId) return;
+  currentChatRef = db.collection("chats").doc(userId);
+  const messagesRef = currentChatRef.collection("messages").orderBy("timestamp");
+
+  // Listen for messages
+  messagesRef.onSnapshot(snapshot=>{
+    chatBox.innerHTML = '';
+    snapshot.forEach(doc=>{
+      const msg = doc.data();
+      const div = document.createElement("div");
+      div.classList.add("message", msg.sender==="user" ? "user" : "admin");
+      div.innerHTML = `
+        ${msg.text}
+        <span class="time">${new Date(msg.timestamp.toDate()).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})} 
+        ${msg.sender==="user" ? `<span class="tick">${msg.seen ? '✔✔' : '✔'}</span>` : ''}</span>
+      `;
+      chatBox.appendChild(div);
+    });
+    chatBox.scrollTop = chatBox.scrollHeight;
+
+    // Mark user messages as seen
+    snapshot.forEach(doc=>{
+      if(doc.data().sender==="user" && !doc.data().seen){
+        doc.ref.update({seen:true});
+      }
+    });
+  });
+
+  // Listen for typing
+  currentChatRef.onSnapshot(doc=>{
+    if(doc.data() && doc.data().typing) typingIndicator.style.display = 'block';
+    else typingIndicator.style.display = 'none';
+  });
+});
+
+// Send admin message
+sendBtn.addEventListener("click", sendMessage);
+chatInput.addEventListener("keypress", (e)=>{
+  if(e.key==="Enter") sendMessage();
+});
+
+function sendMessage(){
+  if(!currentChatRef) return alert("Select a user first.");
+  const text = chatInput.value.trim();
+  if(!text) return;
+  currentChatRef.collection("messages").add({
+    text: text,
+    sender:"admin",
+    timestamp:firebase.firestore.Timestamp.now(),
+    seen:false
+  }).then(()=>{
+    chatInput.value = '';
+  });
+}
+</script>
+
+</body>
+</html>
